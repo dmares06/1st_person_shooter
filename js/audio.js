@@ -18,7 +18,8 @@ export class Audio {
     // wind bed
     const w = c.createBufferSource(); w.buffer = this.noise; w.loop = true; w.playbackRate.value = 0.5; this.windF = c.createBiquadFilter(); this.windF.type = 'bandpass'; this.windF.Q.value = 0.8; this.windF.frequency.value = 350; this.windG = c.createGain(); this.windG.gain.value = 0.03; w.connect(this.windF).connect(this.windG).connect(this.master); w.start();
     // convoy engines: one low drone, level set each frame
-    this.engG = c.createGain(); this.engG.gain.value = 0; const ef = c.createBiquadFilter(); ef.frequency.value = 190; ef.connect(this.engG).connect(this.master); this.engO = [47, 71.5].map((f) => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(ef); o.start(); return o; });
+    this.engG = c.createGain(); this.engG.gain.value = 0; const ef = c.createBiquadFilter(); ef.frequency.value = 190; ef.connect(this.engG).connect(this.master); this.genG = c.createGain(); this.genG.gain.value = 0; const gf = c.createBiquadFilter(); gf.frequency.value = 260; gf.connect(this.genG).connect(this.master); for (const f of [50, 100.6, 149]) { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(gf); o.start(); }
+    this.engO = [47, 71.5].map((f) => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(ef); o.start(); return o; });
   }
   setMuted(m) { this.muted = m; if (this.ctx) this.master.gain.value = m ? 0 : 0.8; }
   pause(p) { if (this.ctx) p ? this.ctx.suspend() : this.ctx.resume(); }
@@ -37,6 +38,11 @@ export class Audio {
   shot() {
     this.burst({ dur: 0.05, gain: 1.3, type: 'highpass', f0: 2500, f1: 900, echo: 0.6 }); this.burst({ dur: 0.34, gain: 1.2, f0: 5200, f1: 160, echo: 1.3 }); this.tone({ dur: 0.24, gain: 1.1, f0: 170, f1: 38 });
   }
+  // the report coming back off the far mountains, seconds later
+  rollback() { for (const [at, g, f] of [[1.7, 0.2, 900], [2.6, 0.13, 640], [3.9, 0.1, 480], [5.4, 0.055, 330]]) this.burst({ at, dur: 1.5 + at * 0.3, gain: g, f0: f, f1: 90, attack: 0.18, echo: 0.5 }); }
+  dog(dist) { const n = 1 + (Math.random() * 3 | 0), g = clamp(0.09 - dist / 9000, 0.015, 0.09); for (let i = 0; i < n; i++) { const at = i * rand(0.34, 0.46); this.tone({ at, dur: 0.13, gain: g, f0: 620, f1: 330, type: 'sawtooth', echo: 0.7 }); this.burst({ at, dur: 0.1, gain: g * 0.8, type: 'bandpass', f0: 1100, f1: 600, q: 2, echo: 0.7 }); } }
+  gust() { this.burst({ dur: rand(2.5, 5), gain: 0.07, type: 'bandpass', f0: rand(260, 420), f1: rand(180, 700), q: 1.1, attack: 1.2 }); this.burst({ at: 0.4, dur: 2.4, gain: 0.018, type: 'highpass', f0: 3800, f1: 5200, attack: 0.9 }); } // gust, then sand hissing past
+  calmBreath(inn) { this.burst({ dur: inn ? 1.1 : 1.5, gain: 0.016, type: 'bandpass', f0: inn ? 700 : 950, f1: inn ? 1150 : 420, q: 1.2, attack: 0.45 }); }
   bolt(i) { for (const [a, f] of i ? [[0, 2100], [0.07, 3300]] : [[0, 2800], [0.09, 1700]]) this.burst({ at: a, dur: 0.045, gain: 0.32, type: 'bandpass', f0: f, f1: f * 0.7, q: 5 }); }
   dry() { this.burst({ dur: 0.03, gain: 0.25, type: 'bandpass', f0: 3000, f1: 2500, q: 6 }); }
   breath(inn) { this.burst({ dur: inn ? 0.5 : 0.8, gain: 0.07, type: 'bandpass', f0: inn ? 900 : 1300, f1: inn ? 1700 : 500, q: 1.4, attack: 0.15 }); }
@@ -52,5 +58,5 @@ export class Audio {
   enemyGun(dist) { this.burst({ at: dist / T.soundSpeed, dur: 0.13, gain: 0.26, f0: 1500, f1: 140, echo: 0.35 }); }
   snap() { this.burst({ dur: 0.05, gain: 0.45, type: 'highpass', f0: 4200, f1: 1800 }); this.burst({ at: 0.02, dur: 0.16, gain: 0.35, f0: 1100, f1: 180 }); }
   hurt() { this.tone({ dur: 0.22, gain: 0.8, f0: 130, f1: 45 }); this.burst({ dur: 0.16, gain: 0.5, f0: 700, f1: 120 }); }
-  ambient(windSpeed, engine) { if (!this.ctx) return; const t = this.ctx.currentTime; this.windG.gain.setTargetAtTime(0.018 + windSpeed * 0.009, t, 0.6); this.windF.frequency.setTargetAtTime(240 + windSpeed * 55, t, 0.6); this.engG.gain.setTargetAtTime(engine, t, 0.2); }
+  ambient(windSpeed, engine, gen = 0) { if (!this.ctx) return; const t = this.ctx.currentTime; this.windG.gain.setTargetAtTime(0.018 + windSpeed * 0.009, t, 0.6); this.windF.frequency.setTargetAtTime(240 + windSpeed * 55, t, 0.6); this.engG.gain.setTargetAtTime(engine, t, 0.2); this.genG.gain.setTargetAtTime(gen, t, 0.3); }
 }

@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 
 export class Hud {
   constructor() {
-    for (const id of ['mask', 'ret', 'lens', 'left', 'right', 'range', 'holds', 'hu', 'hw', 'windA', 'windT', 'ammo', 'zoom', 'breath', 'breathF', 'state', 'health', 'healthF', 'feed', 'card', 'title', 'sub', 'stats', 'go', 'tune', 'hurt', 'flash', 'hint', 'score', 'alertT', 'keys', 'binoT']) this[id] = $(id);
+    for (const id of ['ret', 'lens', 'left', 'right', 'range', 'holds', 'hu', 'hw', 'windA', 'windT', 'ammo', 'zoom', 'breath', 'breathF', 'state', 'health', 'healthF', 'feed', 'card', 'title', 'sub', 'stats', 'go', 'tune', 'hurt', 'flash', 'hint', 'score', 'alertT', 'keys', 'binoT']) this[id] = $(id);
     this.g = this.ret.getContext('2d'); this.showHolds = true; this.key = '';
   }
   reticle(ppm, zoom) { // first focal plane: one tick is one true mil at any zoom
@@ -24,7 +24,7 @@ export class Hud {
     const lens = s.lens, on = lens || (s.binos && s.zoom > 3); this.lens.style.opacity = on ? 1 : 0; this.lens.classList.toggle('bino', s.binos); this.ret.style.display = lens ? '' : 'none';
     document.body.classList.toggle('scoped', lens);
     if (lens) this.reticle(s.pxPerMil(), s.zoom);
-    const k = Math.min(innerWidth, innerHeight) / 900; this.mask.style.transform = `translate(${s.maskX * k}px,${s.maskY * k}px)`;
+
     const r = G.range, yaw = s.yaw, cross = wind.vec.x * Math.cos(yaw) - wind.vec.z * Math.sin(yaw), along = -wind.vec.x * Math.sin(yaw) - wind.vec.z * Math.cos(yaw);
     this.range.textContent = r ? Math.round(r) : '----'; this.windT.textContent = wind.speed.toFixed(1); this.windA.style.transform = `rotate(${Math.atan2(cross, along)}rad)`;
     this.holds.style.display = this.showHolds && on ? '' : 'none';

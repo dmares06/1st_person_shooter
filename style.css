@@ -5,10 +5,8 @@ body{font:500 14px/1.35 "Avenir Next Condensed","Roboto Condensed","Arial Narrow
 #lens,#lens>*,#flash,#hurt,#hud{position:fixed;inset:0;pointer-events:none}
 #lens{--r:min(47vw,47vh);transition:opacity .07s}
 #ret{width:100%;height:100%}
-#mask{inset:-30%!important;background:radial-gradient(circle at center,transparent calc(var(--r)*.8),rgba(8,6,4,.2) calc(var(--r)*.93),rgba(150,40,25,.34) calc(var(--r)*.957),rgba(25,70,150,.42) calc(var(--r)*.974),#050505 calc(var(--r)*.99))}
 #dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;opacity:.8}.scoped #dot{display:none}body:not(.scoped) .z{display:none}
-.bino #mask{background:radial-gradient(ellipse 62vw 50vh at center,transparent 88%,#050505 97%)}
-#flash{background:#ffe7bd;opacity:0}
+.bino #flash{background:#ffe7bd;opacity:0}
 #hurt{opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(140,14,0,.75))}
 #hud{text-shadow:0 1px 3px rgba(0,0,0,.65);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #hud i{font-style:normal}
@@ -57,3 +55,9 @@ details{margin-top:16px;border-top:1px solid #574a35;padding-top:10px}summary{cu
 @media(max-width:480px){#sliders{grid-template-columns:1fr}dl{grid-template-columns:auto 1fr}#feed{font-size:15px}#feed .big{font-size:17px}}
 @media(max-height:480px){#feed{top:16%;font-size:14px}#feed .big{font-size:15px}#hint{bottom:auto;top:54px}#box{padding:14px 20px}#stats{grid-template-columns:repeat(7,1fr);margin-bottom:10px}h1{font-size:26px}}
 @media(prefers-reduced-motion:reduce){#feed div{animation:none}}
+body.loading #btns,body.loading #keys,body.loading #tune,body.loading #nameL,body.menu #hud,body.menu #pad{display:none!important}
+#nameL{display:none;margin-bottom:16px;font-size:14px}.hero #nameL{display:block}#name{display:block;width:100%;margin-top:4px;height:44px;padding:0 12px;border:1px solid #7a6848;border-radius:2px;background:#a08a62;color:#241c10;font:700 20px/1 "Arial Narrow",Arial,sans-serif;text-transform:uppercase;letter-spacing:.04em}#name:focus{outline:2px solid #ffc56b}
+#inspect{display:none}.hero #inspect{display:block}
+#card.hero{background:linear-gradient(90deg,rgba(20,14,7,.62),transparent 62%);justify-items:start;padding-left:max(16px,6vw)}
+#done{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);min-height:44px;padding:0 26px;border:0;border-radius:2px;background:#c8401f;color:#fff;font:600 16px/1 inherit;font-family:inherit;z-index:2}#done[hidden]{display:none}
+@media(max-aspect-ratio:1/1){#card.hero{place-items:end center;padding:16px;background:linear-gradient(0deg,rgba(20,14,7,.75),transparent 60%)}.hero #box{padding:16px 18px}}

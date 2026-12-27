@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Ridgeline sniper range</title>
-<meta name="claude:search" content="A playable 3D desert sniper game in the browser, at greybox stage. The player lies on a ridge above a wide valley, scopes in, holds breath, and leads and holds over moving pickup trucks and foot patrols, with bullet travel time, drop, wind and large explosions. Flat-coloured shooting range with a live tuning panel; mouse, keyboard and touch.">
+<meta name="claude:search" content="A playable 3D desert sniper game in the browser. The player lies on a ridge above a wide valley, scopes in, holds breath, and leads and holds over moving pickup trucks and foot patrols, with bullet travel time, drop, wind and large explosions. Sculpted soldier with a readable name tape, warm desert light, heat haze and optical scope effects; live tuning panel; mouse, keyboard and touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="lens"><div id="mask"></div><canvas id="ret"></canvas></div>
+<div id="lens"><canvas id="ret"></canvas></div>
 <div id="flash"></div><div id="hurt"></div>
 <div id="hud"><div id="dot"></div>
   <div id="top"><div id="state">UNAWARE</div><div id="alertT"></div></div>
@@ -26,9 +26,11 @@
 <div id="pad">
   <button data-btn="pause" aria-label="Pause">II</button><button data-btn="breath">Breath</button><button data-btn="fire">Fire</button><button data-btn="scope">Scope</button><button data-btn="zoom">Zoom</button><button data-btn="reload">Reload</button><button data-btn="binos">Spot</button>
 </div>
-<div id="card"><div id="box">
-  <h1 id="title">Loading the range</h1><p id="sub"></p><div id="stats"></div>
-  <div id="btns"><button id="go">Start</button><button id="again" hidden>Restart</button></div>
+<button id="done" hidden>Done</button>
+<div id="card" class="hero"><div id="box">
+  <h1 id="title">Loading</h1><p id="sub">Sculpting terrain, gear and light. This takes a few seconds.</p><div id="stats"></div>
+  <label id="nameL">Name on your badge<input id="name" maxlength="12" autocomplete="off" spellcheck="false"></label>
+  <div id="btns"><button id="go">Start</button><button id="inspect">Inspect soldier</button><button id="again" hidden>Restart</button></div>
   <dl id="keys"><dt>Mouse</dt><dd>aim</dd><dt>Right-click</dt><dd>scope: tap to toggle, or hold</dd><dt>Click</dt><dd>fire</dd><dt>Shift</dt><dd>hold breath</dd><dt>Wheel</dt><dd>4× 8× 12×</dd><dt>R</dt><dd>reload</dd><dt>Space</dt><dd>binoculars</dd><dt>H</dt><dd>hide hold readout</dd><dt>M</dt><dd>mute</dd></dl>
   <details id="tune"><summary>Tuning</summary><div id="sliders"></div><div id="tb"><button id="tReset">Reset all</button><button id="tCopy">Copy changes</button></div></details>
 </div></div>

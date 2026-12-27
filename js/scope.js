@@ -2,20 +2,15 @@ import * as THREE from '../vendor/three.module.min.js';
 import { TUNING as T } from './tuning.js';
 import { clamp, lerp, damp, rand } from './util.js';
 import { PLAYER_POS } from './terrain.js';
-import { addBox } from './people.js';
+import { buildSoldier } from './soldier.js';
 
 export const ZOOMS = [4, 8, 12];
 const BASE = Math.tan((55 * Math.PI) / 360), MIL = 0.001;
 
 // Aim, breath, sway, recoil, zoom and the rifle's bolt/magazine state.
 export class Shooter {
-  constructor(scene, camera) {
-    this.camera = camera; const g = this.model = new THREE.Group(); scene.add(g);
-    const c = new THREE.MeshLambertMaterial({ color: 0x8a7a55 }), d = new THREE.MeshLambertMaterial({ color: 0x2a2924 }), s = new THREE.MeshLambertMaterial({ color: 0x9a6a48 });
-    addBox(g, c, 0.5, 0.26, 0.95, 0, 0.2, 0.75); addBox(g, c, 0.24, 0.24, 0.28, 0, 0.42, 0.12); addBox(g, s, 0.17, 0.14, 0.1, 0, 0.38, -0.04);
-    for (const x of [-0.16, 0.16]) addBox(g, c, 0.19, 0.18, 0.95, x * 1.3, 0.12, 1.65).rotation.y = x * 0.9;
-    addBox(g, c, 0.14, 0.14, 0.55, -0.3, 0.2, 0.1).rotation.y = -0.5; addBox(g, c, 0.14, 0.14, 0.45, 0.3, 0.2, 0.15).rotation.y = 0.5;
-    addBox(g, d, 0.07, 0.12, 0.8, 0.04, 0.3, -0.2); addBox(g, d, 0.04, 0.04, 0.95, 0.04, 0.33, -1); addBox(g, d, 0.07, 0.07, 0.36, 0.04, 0.43, -0.2); addBox(g, d, 0.03, 0.2, 0.03, 0.04, 0.18, -0.85);
+  constructor(scene, camera, name, fine) {
+    this.camera = camera; this.model = buildSoldier('prone', name, fine); scene.add(this.model);
     this.reset(0, -0.12);
   }
   reset(yaw, pitch) {
@@ -34,7 +29,7 @@ export class Shooter {
   fire() { // returns the bullet direction
     const dir = this.camera.getWorldDirection(new THREE.Vector3()), right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
     dir.applyAxisAngle(right, this.zero());
-    this.mag--; this.bolt = T.boltTime; this.boltStage = 0;
+    this.mag--; this.bolt = T.boltTime; this.boltStage = 0; this.ejected = false;
     this.kickV += T.recoilMils * 34; this.kickXV += rand(-1, 1) * T.recoilMils * 9;
     this.drift = { x: rand(-1, 1) * T.recoilDriftMils * MIL, y: rand(0.35, 1) * T.recoilDriftMils * MIL, t: 0.35 };
     return dir;
@@ -66,7 +61,7 @@ export class Shooter {
     let boltX = 0, boltY = 0;
     if (this.bolt > 0) {
       const u = 1 - (this.bolt -= dt) / T.boltTime;
-      if (this.boltStage === 0 && u > 0.42) { this.boltStage = 1; audio.bolt(0); } if (this.boltStage === 1 && u > 0.76) { this.boltStage = 2; audio.bolt(1); }
+      if (this.boltStage === 0 && u > 0.42) { this.boltStage = 1; audio.bolt(0); } if (this.boltStage === 1 && u > 0.62 && !this.ejected) { this.ejected = true; this.onEject?.(); } if (this.boltStage === 1 && u > 0.76) { this.boltStage = 2; audio.bolt(1); }
       const w = clamp((u - 0.4) / 0.6, 0, 1), e = Math.sin(w * Math.PI); this.boltAmt = e; boltX = -e * 5 * MIL; boltY = -Math.sin(w * Math.PI * 2) * 5 * MIL;
       if (this.bolt <= 0 && this.mag === 0) this.startReload();
     } else this.boltAmt = 0;
@@ -84,11 +79,11 @@ export class Shooter {
     const yaw = this.yaw + this.swayX * a + (this.kickX * MIL + boltX) * a + rand(-1, 1) * sh * zk * 3, pitch = this.pitch + this.swayY * a + this.kick * MIL + boltY * a + rand(-1, 1) * sh * zk * 3;
     cam.rotation.set(pitch, yaw, this.kickX * 0.0009 * a + rand(-1, 1) * sh * 0.6, 'YXZ');
     // third person sits behind and above the shooter; the scope sits at the rifle
-    const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw), back = this.binos ? 0 : 4.4 * (1 - e), up = lerp(2.15, 0.5, this.binos ? 1 : e), side = this.binos ? 0 : 1.35 * (1 - e);
+    const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw), back = this.binos ? 0 : 3.0 * (1 - e), up = lerp(1.62, 0.52, this.binos ? 1 : e), side = this.binos ? 0 : 0.62 * (1 - e);
     cam.position.set(PLAYER_POS.x + sx * back + cz * side, PLAYER_POS.y + up, PLAYER_POS.z + cz * back - sx * side);
     const asp = innerWidth / innerHeight; cam.aspect = asp; // zoom is relative to the shorter screen side, so phones match desktop
     cam.fov = 2 * Math.atan(BASE / this.zoom * Math.max(1, 1 / asp) * (this.zoom < 1.5 && asp < 1 ? 0.8 : 1)) * 180 / Math.PI; cam.near = this.zoom > 2 ? 2 : 0.15; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-    this.model.visible = this.st < 0.5 && !this.binos; this.model.position.copy(PLAYER_POS); this.model.rotation.y = this.yaw;
+    this.model.visible = this.st < 0.5 && !this.binos; this.model.position.copy(PLAYER_POS); this.model.rotation.y = this.yaw; this.model.animate(this.t, this.bolt > 0 ? 1 - this.bolt / T.boltTime : -1);
     // eye-relief shadow: the scope ring slides when the rifle moves
     this.maskX = damp(this.maskX, -this.kickX * 2.2 - this.boltAmt * 34, 16, dt); this.maskY = damp(this.maskY, this.kick * 5 + this.boltAmt * 26, 16, dt);
   }

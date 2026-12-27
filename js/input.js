@@ -10,9 +10,9 @@ export class Input {
     addEventListener('mousemove', (e) => { if (active() && !this.touch) on.look(e.movementX * 0.0021 * T.mouseSens, e.movementY * 0.0021 * T.mouseSens); });
     canvas.addEventListener('mousedown', (e) => {
       if (!active() || this.touch) return; e.preventDefault(); if (!this.locked) lock();
-      if (e.button === 0) on.fire(); if (e.button === 2) { downAt = performance.now(); wasScoped = on.isScoped(); on.scope(true); } // tap toggles, hold holds
+      if (e.button === 0) on.fire(); if (e.button === 2) { downAt = e.timeStamp; wasScoped = on.isScoped(); on.scope(true); } // tap toggles, hold holds
     });
-    addEventListener('mouseup', (e) => { if (e.button === 2 && active() && !this.touch && (wasScoped || performance.now() - downAt > 300)) on.scope(false); });
+    addEventListener('mouseup', (e) => { if (e.button === 2 && active() && !this.touch && (wasScoped || e.timeStamp - downAt > 300)) on.scope(false); });
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('wheel', (e) => { if (active()) { e.preventDefault(); on.zoom(e.deltaY < 0 ? 1 : -1); } }, { passive: false });
     addEventListener('keydown', (e) => {

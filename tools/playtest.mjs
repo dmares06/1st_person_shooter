@@ -46,12 +46,12 @@ function desktop(p) {
   return { track: true, move: async (dx, dy) => { const c = (v) => Math.max(-600, Math.min(600, v)); x += c(dx); y += c(dy); await p.mouse.move(x, y); }, fire: () => p.mouse.down().then(() => p.mouse.up()), hold: (on) => (on ? p.keyboard.down('Shift') : p.keyboard.up('Shift')) };
 }
 const begin = async (p) => { await p.click('#go'); await p.waitForFunction('__game.G.mode==="play"'); };
-const scope = async (p, clicks = 0) => { await p.mouse.down({ button: 'right' }); await p.mouse.up({ button: 'right' }); for (let i = 0; i < clicks; i++) await p.mouse.wheel(0, -100); await p.waitForFunction('__game.me.st===1'); };
+const scope = async (p, clicks = 0) => { await Promise.all([p.mouse.down({ button: 'right' }), p.mouse.up({ button: 'right' })]); /* a tap */ for (let i = 0; i < clicks; i++) await p.mouse.wheel(0, -100); await p.waitForFunction('__game.me.st===1'); };
 
 const tests = {
   async shoot(n) { // scope, hold breath, lead a moving technical, hit the tank
     const p = await open(n, { viewport: { width: 1280, height: 720 } }), d = desktop(p); await begin(p); await sleep(600); await shot(p, '1-overwatch');
-    await scope(p, 2); const h0 = await engage(p, 'head:3', { ...d, tol: 0.2 }); await sleep(1500); const hs = (await state(p)).stats; check(n, hs.heads === 1 && hs.shots === 1, `headshot on a standing guard at ${h0?.d.toFixed(0)} m, first round`); await shot(p, '6-infantry'); await p.mouse.wheel(0, 100);
+    await scope(p, 2); const h0 = await engage(p, 'head:3', { ...d, tol: 0.2 }); await p.waitForFunction((t) => __game.G.time > t + 1.2, await p.evaluate(() => __game.G.firedAt)); /* game time: the round needs 0.65 s to arrive */ const hs = (await state(p)).stats; check(n, hs.heads === 1 && hs.shots === 1, `headshot on a standing guard at ${h0?.d.toFixed(0)} m, first round`); await shot(p, '6-infantry'); await p.mouse.wheel(0, 100);
     let s0, hit = false;
     for (let a = 0; a < 5 && !hit; a++) {
       s0 = await engage(p, 'fuel:1', { ...d, onFire: () => shot(p, '2-recoil') }); if (!s0) continue; log(n, `fired at ${s0.d.toFixed(0)} m, aim error ${s0.err.toFixed(2)} mil`);
@@ -114,5 +114,5 @@ const tests = {
   },
 };
 const names = which.length ? which : ['shoot', 'react', 'phone', 'soak', 'perf'];
-for (const n of names) { try { const p = await tests[n](n); if (p) { check(n, !p.errs.length, `console errors: ${p.errs.length}`); if (p.errs.length) console.log(p.errs.slice(0, 5)); } } catch (e) { failed++; log(n, 'CRASH', e.message.split('\n')[0]); } }
+for (const n of names) { try { const p = await tests[n](n); if (p) { check(n, !p.errs.length, `console errors: ${p.errs.length}`); if (p.errs.length) console.log(p.errs.slice(0, 5)); } } catch (e) { failed++; log(n, 'CRASH', e.stack.split('\n')[0]); } }
 await browser.close(); process.exit(failed ? 1 : 0);

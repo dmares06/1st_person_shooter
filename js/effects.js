@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { TUNING as T } from './tuning.js';
 import { rand, clamp, lerp } from './util.js';
 import { heightAt } from './terrain.js';
+import { AIR } from './sky.js';
 import { wind } from './ballistics.js';
 
 const MAX = 2200, DEBRIS = 90;
@@ -37,23 +38,23 @@ export class Effects {
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: { tN: { value: noiseTexture() }, sun: { value: sun.clone().normalize() }, fog: { value: new THREE.Vector3(f.r, f.g, f.b) } },
-      vertexShader: `attribute vec4 iPos,iA,iC; varying vec2 vP,vN; varying vec4 vC; varying vec3 vA,vS; varying float vF; uniform vec3 sun;
-        void main(){ vec4 mv=viewMatrix*vec4(iPos.xyz,1.); vF=1.-exp(-pow(-mv.z*.0007,2.)); mv.xy+=position.xy*iPos.w; vP=position.xy;
+      vertexShader: `attribute vec4 iPos,iA,iC; varying vec2 vP,vN; varying vec4 vC; varying vec3 vA,vS; varying vec3 vF; uniform vec3 sun;
+        void main(){ vec4 mv=viewMatrix*vec4(iPos.xyz,1.); vF=mv.xyz*mat3(viewMatrix); mv.xy+=position.xy*iPos.w; vP=position.xy;
           float c=cos(iA.x),s=sin(iA.x); vN=mat2(c,-s,s,c)*position.xy*.32+iC.w; vC=iC; vA=iA.yzw; vS=(viewMatrix*vec4(sun,0.)).xyz; gl_Position=projectionMatrix*mv; }`,
-      fragmentShader: `varying vec2 vP,vN; varying vec4 vC; varying vec3 vA,vS; varying float vF; uniform sampler2D tN; uniform vec3 fog;
+      fragmentShader: `varying vec2 vP,vN; varying vec4 vC; varying vec3 vA,vS; varying vec3 vF; uniform sampler2D tN; uniform vec3 fog; ${AIR}
         void main(){ float r=length(vP); if(r>1.) discard; float n=texture2D(tN,vN).r, n2=texture2D(tN,vN*2.3+.37).r;
           float d=smoothstep(1.,.45,r+(n-.4)*.75); d*=smoothstep(vA.z,vA.z+.3,n*.65+n2*.35+.12);
           float a=d*vA.x; if(a<.004) discard;
-          vec3 N=normalize(vec3(vP+(n-.5)*1.3,sqrt(max(.05,1.-r*r)))); float l=.5+.65*clamp(dot(N,vS)*.6+.4,0.,1.)*(.7+.6*n2);
-          vec3 col=vC.rgb*l; float h=vA.y*(.35+n*1.1)*(1.25-r*.75);
-          vec3 fire=vec3(min(h*2.6,1.25),pow(clamp(h,0.,2.),1.5)*.95,pow(clamp(h,0.,2.),3.2)*.42); float k=clamp(h*1.9-.15,0.,1.);
-          col=mix(col,fire,k); col=mix(col,fog,vF*(1.-k)); gl_FragColor=vec4(col*a,a*(1.-k*.35)); }`,
+          vec3 N=normalize(vec3(vP+(n-.5)*1.3,sqrt(max(.05,1.-r*r)))); float l=clamp(dot(N,vS)*.6+.4,0.,1.)*(.7+.6*n2); vec3 base=pow(vC.rgb,vec3(2.2)); base=mix(vec3(dot(base,vec3(.4,.5,.1))),base,.72);
+          vec3 col=base*(vec3(.34,.40,.50)+vec3(1.62,1.34,1.04)*l); float h=vA.y*(.35+n*1.1)*(1.25-r*.75);
+          vec3 fire=pow(vec3(min(h*2.4,1.3),pow(clamp(h,0.,2.),1.6)*.82,pow(clamp(h,0.,2.),3.4)*.3),vec3(2.2))*(1.6+3.*h); float k=clamp(h*1.9-.15,0.,1.);
+          col=mix(col,fire,k); float dd=length(vF); col=mix(col,airCol(vF,dd),airAmt(dd)*(1.-k)); gl_FragColor=vec4(col*a,a*(1.-k*.35)); }`,
     });
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10; scene.add(this.mesh);
 
-    this.debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.35, 0.7), new THREE.MeshLambertMaterial({ color: 0x2b2522 }), DEBRIS);
+    this.debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.35, 0.7), new THREE.MeshStandardMaterial({ color: 0x1f1815, roughness: 0.9 }), DEBRIS);
     this.debris.frustumCulled = false; this.debris.castShadow = true; this.debris.count = 0; scene.add(this.debris); this.chunks = [];
-    this.light = new THREE.PointLight(0xff8a30, 0, 140, 1.6); scene.add(this.light); // always present: toggling lights recompiles shaders
+    this.light = new THREE.PointLight(0xff8a30, 0, 170, 1.7); scene.add(this.light); // always present: toggling lights recompiles shaders
     this.ringGeo = new THREE.RingGeometry(0.86, 1, 56); this.ringGeo.rotateX(-Math.PI / 2);
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.s = new THREE.Vector3(); this.v = new THREE.Vector3();
   }
@@ -78,6 +79,13 @@ export class Effects {
   }
   wheelDust(x, y, z, speed) {
     this.add({ x: x + rand(-0.8, 0.8), y: y + 0.3, z: z + rand(-0.8, 0.8), vy: rand(0.5, 1.4), life: rand(2.6, 4.6), s0: 0.6, s1: rand(3, 5.2), a: clamp(speed / 26, 0.08, 0.5), drag: 0.8, lift: 0.12, wind: 1, fadeIn: 0.12 });
+  }
+  // air that is never empty: blowing sand, motes near the ridge, and a wandering dust devil
+  ambient(dt, camera, zoom) {
+    const w = wind.vec, R = Math.random; this.aAcc = (this.aAcc || 0) + dt * (2 + wind.speed); while (this.aAcc > 1) { this.aAcc--; const x = rand(-300, 300), z = rand(-240, 200); this.add({ x, y: heightAt(x, z) + 0.6, z, vx: w.x * 1.4, vz: w.z * 1.4, life: rand(3, 6), s0: 2.5, s1: rand(6, 11), a: 0.075 + wind.speed * 0.012, c: [0.82, 0.68, 0.5], drag: 0.1, wind: 0.5, fadeIn: 0.35, erode: 0.25 }); }
+    if (zoom < 2) { this.mAcc = (this.mAcc || 0) + dt * 14; while (this.mAcc > 1) { this.mAcc--; const d = rand(1.5, 7), a = rand(-0.8, 0.8) + (this.camYaw || 0); this.add({ x: camera.position.x - Math.sin(a) * d, y: camera.position.y + rand(-0.9, 1.1), z: camera.position.z - Math.cos(a) * d, vx: w.x * 0.2, vy: rand(-0.05, 0.12), vz: w.z * 0.2, life: rand(1.5, 3.5), s0: 0.006, s1: 0.008 * rand(0.7, 1.6), a: 0.5, c: [1, 0.92, 0.75], drag: 0.4, wind: 0.12, fadeIn: 0.3, erode: 0 }); } }
+    const D = (this.devil ??= { x: -90, z: -120, a: 2, t: 0, acc: 0 }); D.t += dt; D.a += Math.sin(D.t * 0.31) * 0.5 * dt; D.x += (Math.cos(D.a) * 2.2 + w.x * 0.4) * dt; D.z += (Math.sin(D.a) * 2.2 + w.z * 0.4) * dt; if (Math.hypot(D.x, D.z + 70) > 230) D.a = Math.atan2(-70 - D.z, -D.x); const str = Math.max(0, Math.sin(D.t * 0.045)); D.acc += dt * 26 * str;
+    while (D.acc > 1) { D.acc--; const u = R(), h = u * u * 26, r = 0.5 + h * 0.12, a = R() * 6.28, y = heightAt(D.x, D.z); this.add({ x: D.x + Math.cos(a) * r + Math.sin(D.t + h * 0.1) * h * 0.08, y: y + h, z: D.z + Math.sin(a) * r, vx: -Math.sin(a) * 6, vy: 3, vz: Math.cos(a) * 6, life: rand(0.9, 1.8), s0: 0.8 + h * 0.05, s1: 1.8 + h * 0.13, a: 0.2 * (1 - u * 0.6), drag: 1.2, wind: 0.3, fadeIn: 0.25 }); }
   }
   smokeWisp(p, k = 1, burning = false) {
     this.add({ x: p.x + rand(-0.4, 0.4) * k, y: p.y, z: p.z + rand(-0.4, 0.4) * k, vy: rand(2, 4), life: rand(1.6, 2.8), s0: 0.4 * k, s1: rand(1.8, 3) * k, a: 0.6, c: burning ? SMOKE : [0.35, 0.33, 0.32], drag: 0.5, lift: 0.7, wind: 1.1 });
@@ -111,7 +119,7 @@ export class Effects {
       if (this.chunks.length >= DEBRIS) this.chunks.shift();
       this.chunks.push({ x: px, y: py + 0.5, z: pz, vx: rand(-17, 17) * k, vy: rand(8, 27) * k, vz: rand(-17, 17) * k, r: [rand(0, 6), rand(0, 6), rand(0, 6)], w: [rand(-12, 12), rand(-12, 12), rand(-12, 12)], s: rand(0.2, 0.9), t: 0, smoke: i < 9, acc: 0, rest: false });
     }
-    this.light.position.set(px, py + 5 * k, pz); this.light.intensity = Math.max(this.light.intensity, (big ? 9000 : 1500) * k);
+    this.light.position.set(px, py + 5 * k, pz); this.light.intensity = Math.max(this.light.intensity, (big ? 26000 : 3500) * k);
   }
 
   clear() { this.parts.length = this.emitters.length = this.later.length = this.chunks.length = 0; for (const r of this.rings) this.dropRing(r); this.rings.length = 0; this.light.intensity = 0; }
