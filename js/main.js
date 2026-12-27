@@ -134,7 +134,7 @@ const on = {
   fire() {
     if (!me.scoped) { if (!input.touch) me.setScope(true); else hud.note('Scope in first', 1200); return; }
     if (!me.canFire()) { if (me.mag <= 0 && me.bolt <= 0 && me.reload <= 0) { audio.dry(); if (!me.startReload()) hud.note('Out of ammo. A new convoy resupplies you.'); } return; }
-    const dir = me.fire(); bullets.fire(camera.position, dir); G.stats.shots++; audio.shot(); me.shake = Math.max(me.shake, 0.35);
+    const dir = me.fire(); bullets.fire(camera.position, dir); G.stats.shots++; G.firedAt = G.time; audio.shot(); me.shake = Math.max(me.shake, 0.35);
     fx.muzzle(tmp.copy(camera.position).addScaledVector(dir, 3).add(tmp2.set(0, -0.12, 0)), dir);
   },
 };

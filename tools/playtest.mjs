@@ -19,30 +19,31 @@ const shot = async (p, f) => { await p.evaluate(() => { __game.setRes(1); return
 const state = (p) => p.evaluate(() => { const { G, me } = __game; return { mode: G.mode, health: G.health, alert: G.alert, stats: { ...G.stats }, trucks: G.trucks.map((t) => t.state), alive: G.men.filter((m) => m.alive).length, mag: me.mag, scoped: me.scoped, parts: __game.fx.count }; });
 
 // Firing solution for a named target: returns pixels of mouse/finger travel still needed, and the error in mils.
-const solve = (p, what, perPx) => p.evaluate(([what, perPx]) => {
+const solve = (p, what, perPx) => p.evaluate(([what, perPx, lag]) => {
   const { G, me, camera, wind, THREE } = __game, T = TUNING, V = THREE.Vector3; let pos, vel = new V(), t, ok = true;
   const [kind, i] = what.split(':');
   if (kind === 'fuel' || kind.startsWith('gunner')) { t = G.trucks[+i]; ok = !t.dead; const side = t.group.worldToLocal(camera.position.clone()).x > 0 ? 1 : -1; pos = kind === 'fuel' ? t.body.localToWorld(new V(side, 0.86, -0.35)) : t.gunner.torso.localToWorld(new V(0, 0.4, 0)); vel.set(Math.sin(t.yaw), 0, Math.cos(t.yaw)).multiplyScalar(t.v); }
   else { t = G.men[+i]; ok = t.alive; pos = (kind === 'head' ? t.head : t.torso).localToWorld(new V(0, kind === 'head' ? 0.13 : 0.35, 0)); vel.set(Math.sin(t.yaw), 0, Math.cos(t.yaw)).multiplyScalar(t.v); }
   const d = pos.distanceTo(camera.position), tt = d / T.bulletSpeed; if (kind === 'miss') pos.x += 7;
-  pos.addScaledVector(vel, tt + 0.05); /* + input lag */ pos.y += 0.5 * T.gravity * tt * tt; pos.addScaledVector(wind.vec, -0.5 * T.windDrift * tt * tt);
+  pos.addScaledVector(vel, tt + lag); pos.y += 0.5 * T.gravity * tt * tt; pos.addScaledVector(wind.vec, -0.5 * T.windDrift * tt * tt);
   const w = pos.sub(camera.position).normalize(), yaw = Math.atan2(-w.x, -w.z), pitch = Math.asin(w.y) - me.zero(), f = camera.getWorldDirection(new V()), cy = Math.atan2(-f.x, -f.z), cp = Math.asin(f.y), k = perPx / (me.scoped ? me.zoom : 1);
-  return { dx: -(yaw - me.yaw) / k, dy: -(pitch - me.pitch) / k, err: Math.hypot(yaw - cy, pitch - cp) * 1000, d, ok, ready: me.canFire(), breath: me.breath, st: me.st, playing: G.mode === 'play' };
-}, [what, perPx]);
+  return { dx: -(yaw - me.yaw) / k, dy: -(pitch - me.pitch) / k, err: Math.hypot(yaw - cy, pitch - cp) * 1000, d, ok, ready: me.canFire(), breath: me.breath, st: me.st, playing: G.mode === 'play', time: G.time };
+}, [what, perPx, p.lag ?? 0.05]);
 
-async function engage(p, what, { zoom = 2, tol = 0.9, move, fire, hold, perPx = 0.0021, onFire, tries = 90 } = {}) {
-  let held = false, s;
+async function engage(p, what, { zoom = 2, tol = 0.9, move, fire, hold, perPx = 0.0021, onFire, tries = 90, track = false } = {}) {
+  let held = false, s, fx = 0, fy = 0; // fx, fy: learned tracking speed, so the aim swings with a moving target instead of trailing it
   for (let i = 0; i < tries; i++) {
     s = await solve(p, what, perPx); if (!s.ok || !s.playing) break;
-    await move(s.dx, s.dy); const near = Math.hypot(s.dx, s.dy) * perPx * 1000 / 8 < 4;
+    if (track && Math.hypot(s.dx, s.dy) < 40) { fx += s.dx * 0.4; fy += s.dy * 0.4; } else fx = fy = 0;
+    await move(s.dx + fx, s.dy + fy); const near = Math.hypot(s.dx, s.dy) * perPx * 1000 / 8 < 4;
     if (!held && near && s.ready && s.breath > 0.5) { await hold(true); held = true; } if (held && s.breath < 0.05) { await hold(false); held = false; }
-    if (s.ready && s.err < tol && held) { await fire(); await onFire?.(); await hold(false); return s; }
+    if (s.ready && s.err < tol && held) { await fire(); const at = await p.evaluate(() => __game.G.firedAt); if (at > s.time - 0.01) p.lag = at - s.time; /* lead the next shot by the measured input lag */ await onFire?.(); await hold(false); return s; }
   }
   if (held) await hold(false); return null;
 }
 function desktop(p) {
   let x = 640, y = 360; const W = p.viewportSize().width, H = p.viewportSize().height;
-  return { move: async (dx, dy) => { const c = (v) => Math.max(-600, Math.min(600, v)); x += c(dx); y += c(dy); await p.mouse.move(x, y); }, fire: () => p.mouse.down().then(() => p.mouse.up()), hold: (on) => (on ? p.keyboard.down('Shift') : p.keyboard.up('Shift')) };
+  return { track: true, move: async (dx, dy) => { const c = (v) => Math.max(-600, Math.min(600, v)); x += c(dx); y += c(dy); await p.mouse.move(x, y); }, fire: () => p.mouse.down().then(() => p.mouse.up()), hold: (on) => (on ? p.keyboard.down('Shift') : p.keyboard.up('Shift')) };
 }
 const begin = async (p) => { await p.click('#go'); await p.waitForFunction('__game.G.mode==="play"'); };
 const scope = async (p, clicks = 0) => { await p.mouse.down({ button: 'right' }); await p.mouse.up({ button: 'right' }); for (let i = 0; i < clicks; i++) await p.mouse.wheel(0, -100); await p.waitForFunction('__game.me.st===1'); };
@@ -50,7 +51,7 @@ const scope = async (p, clicks = 0) => { await p.mouse.down({ button: 'right' })
 const tests = {
   async shoot(n) { // scope, hold breath, lead a moving technical, hit the tank
     const p = await open(n, { viewport: { width: 1280, height: 720 } }), d = desktop(p); await begin(p); await sleep(600); await shot(p, '1-overwatch');
-    await scope(p, 2); const h0 = await engage(p, 'head:3', { ...d, tol: 0.4 }); await sleep(1500); const hs = (await state(p)).stats; check(n, hs.heads === 1 && hs.shots === 1, `headshot on a standing guard at ${h0?.d.toFixed(0)} m, first round`); await shot(p, '6-infantry'); await p.mouse.wheel(0, 100);
+    await scope(p, 2); const h0 = await engage(p, 'head:3', { ...d, tol: 0.2 }); await sleep(1500); const hs = (await state(p)).stats; check(n, hs.heads === 1 && hs.shots === 1, `headshot on a standing guard at ${h0?.d.toFixed(0)} m, first round`); await shot(p, '6-infantry'); await p.mouse.wheel(0, 100);
     let s0, hit = false;
     for (let a = 0; a < 5 && !hit; a++) {
       s0 = await engage(p, 'fuel:1', { ...d, onFire: () => shot(p, '2-recoil') }); if (!s0) continue; log(n, `fired at ${s0.d.toFixed(0)} m, aim error ${s0.err.toFixed(2)} mil`);
@@ -78,7 +79,7 @@ const tests = {
     await shot(p, '10-phone'); await tap('scope'); await tap('zoom'); await sleep(500); const cen = [430, 150]; fin.set(1, cen.slice()); await send('touchStart'); let breath = false;
     const drag = async (id, dx, dy) => { const f = fin.get(id), cl = (v) => Math.max(-150, Math.min(150, v)); f[0] += cl(dx); f[1] += cl(dy); await send('touchMove'); };
     const io = { perPx: 0.0042, move: (x, y) => drag(breath ? 2 : 1, x, y), hold: async (o) => { if (o) { fin.delete(1); await send('touchEnd'); fin.set(2, spot.breath.slice()); await send('touchStart'); } else { fin.delete(2); await send('touchEnd'); fin.set(1, cen.slice()); await send('touchStart'); } breath = o; }, fire: () => tap('fire') };
-    let hit = false; for (let a = 0; a < 6 && !hit; a++) { const s = await engage(p, 'fuel:0', { ...io, tol: 1 }); if (!s) continue; log(n, `fired at ${s.d.toFixed(0)} m`); for (let i = 0; i < 25 && !hit; i++) { hit = (await state(p)).trucks[0] === 'wreck'; await sleep(60); } }
+    let hit = false; for (let a = 0; a < 6 && !hit; a++) { const s = await engage(p, 'fuel:0', { ...io, tol: 0.7 }); if (!s) continue; log(n, `fired at ${s.d.toFixed(0)} m, input lag ${p.lag?.toFixed(2)} s`); for (let i = 0; i < 25 && !hit; i++) { hit = (await state(p)).trucks[0] === 'wreck'; await sleep(60); } }
     check(n, hit, 'technical destroyed using touch only'); await shot(p, '11-phone-fireball');
     fin.clear(); await send('touchEnd'); await p.setViewportSize({ width: 412, height: 839 }); await sleep(500); await shot(p, '12-phone-portrait'); return p;
   },
